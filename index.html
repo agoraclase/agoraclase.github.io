@@ -1369,6 +1369,18 @@ body:has(#stage .slide-html) .chgsw,body:has(#stage .slide-cards) .chgsw{display
 .tool-layer.proj.side .tv-clock{font-size:min(7vh,2.6em)}
 .tool-layer.proj.side .tool-card{overflow:hidden}.tool-layer.proj.side .tv-tlabel:empty{display:none}
 #bellSw{width:fit-content;margin:0 0 10px;font-size:.84em}
+
+/* Pregunta de un estudiante que el profe muestra: arriba de la diapositiva en cada celular */
+#sPq{position:sticky;top:8px;z-index:6;display:flex;gap:10px;align-items:flex-start;background:#FFFDF8;color:#2B211C;border-radius:10px;border-left:8px solid #E9A23B;padding:10px 8px 12px 14px;box-shadow:0 8px 24px rgba(43,33,28,.22);animation:dropIn .4s ease-out backwards}
+#sPq[hidden]{display:none}
+#sPq > div{flex:1;min-width:0}
+#sPq small{display:flex;align-items:center;gap:6px;color:#B9532B;font-weight:700;font-size:.8em;margin-bottom:3px}
+#sPq small svg{width:1.3em;height:1.3em}
+#sPq span{font-family:"Young Serif",Georgia,serif;font-size:1.2em;line-height:1.3;overflow-wrap:anywhere}
+#sPq button{color:#2B211C;padding:4px 10px;flex:none}
+#sClass.s-full #sPq{flex:none;margin:58px 8px 8px;position:relative;top:0}
+@media (prefers-reduced-motion:reduce){#sPq{animation:none}}
+@media (max-width:600px){#sClass.s-full .s-head button{white-space:nowrap;font-size:.86em;padding:6px 10px}#sClass.s-full .s-head #sStatus{font-size:0;padding:4px;background:none;border-color:transparent}#sClass.s-full .s-head #sStatus::before{width:10px;height:10px;margin:0}}
 </style>
 </head>
 <body>
@@ -1606,6 +1618,7 @@ body:has(#stage .slide-html) .chgsw,body:has(#stage .slide-cards) .chgsw{display
       <textarea id="sAskTxt" rows="3" maxlength="300" placeholder="Escribe tu duda aquí"></textarea>
       <div class="row"><button class="ghost" id="sAskCancel">Cancelar</button><button class="primary" id="sAskSend">Enviar pregunta</button></div>
     </div>
+    <div id="sPq" role="status" hidden></div>
     <div id="sStage"></div>
     <div id="sRead" hidden></div>
     <div id="sFreeBar" hidden>
@@ -5368,6 +5381,7 @@ function onStudentMsg(conn, d) {
     conns.set(conn.peer, entry);
     const pk = sid + '|' + entry.name; if (!people[pk]) { people[pk] = { sid, name: entry.name, t: Date.now() }; saveLive(); }
     try { conn.send({ t: 'welcome', title: deck.title, anon, lang: LANG, fx: FX_ON, chg: !deck.fixed, clocks: ckAll() }); } catch (e) {}
+    if (projectedQ) { try { conn.send(pqMsg()); } catch (e) {} }
     if (standCalled) { try { conn.send({ t: 'callstand' }); } catch (e) {} }
   if (frozen) { try { conn.send({ t: 'freeze' }); } catch (e) {} }
   if (freeMsg) { try { conn.send(freeMsg); } catch (e) {} }
@@ -5452,6 +5466,7 @@ $('#anonChk').onchange = e => {
   toAll({ t: 'mode', anon });
   toast(anon ? 'Participación anónima activada: lo nuevo llega sin nombre.' : 'Participación con nombre activada.');
 };
+const pqMsg = () => { const q = questions.find(x => x.id === projectedQ); return { t: 'pq', id: q ? q.id : null, name: q ? q.name : null, text: q ? q.text : '' }; };
 function renderQuestions() {
   const list = $('#qList'); list.replaceChildren();
   const pending = questions.filter(q => !q.done).length;
@@ -5463,9 +5478,9 @@ function renderQuestions() {
       h('div', { class: 'meta', text: who(q) + ' · diapo ' + q.slide + ' · ' + hh }),
       h('div', { text: q.text }),
       h('div', { class: 'acts' },
-        h('button', { onclick: () => { projectedQ = projectedQ === q.id ? null : q.id; saveLive(); renderQuestions(); renderLive(); } },
+        h('button', { onclick: () => { projectedQ = projectedQ === q.id ? null : q.id; saveLive(); renderQuestions(); if (projectedQ && toolState && !toolState.side) toolAside(true); renderLive(); toAll(pqMsg()); } },
           projectedQ === q.id ? 'Quitar de la pantalla' : 'Proyectar'),
-        h('button', { onclick: () => { q.done = !q.done; if (q.done && projectedQ === q.id) projectedQ = null; saveLive(); renderQuestions(); renderLive(); } },
+        h('button', { onclick: () => { q.done = !q.done; if (q.done && projectedQ === q.id) projectedQ = null; saveLive(); renderQuestions(); if (projectedQ && toolState && !toolState.side) toolAside(true); renderLive(); toAll(pqMsg()); } },
           q.done ? 'Reabrir' : 'Marcar respondida'))));
   });
 }
@@ -7068,6 +7083,11 @@ function setFrozen(on) {
   sFrozen = on;
 }
 const stepOf = s => sOwnIdx != null && s.id !== sTeacherSlideId ? cvClicks(s).length : sStep[s.id] || 0;
+function sPqShow(d) {
+  const b = $('#sPq'); b.hidden = !d || !d.id; b.replaceChildren(); if (b.hidden) return;
+  b.append(h('div', {}, h('small', {}, iconEl(HAND), (d.name || 'Alguien') + ' pregunta'), h('span', { class: 'noi18n', text: String(d.text || '') })),
+    h('button', { class: 'ghost', title: 'Ocultar', 'aria-label': 'Ocultar', onclick: () => { b.hidden = true; } }, '✕'));
+}
 let sFreeAuth = false, sOwnIdx = null, sOrder = [], sTeacherIdx = 0, sTeacherSlideId = null, sLastSlideMsg = null;
 function freeBarSync() {
   const bar = $('#sFreeBar'); bar.hidden = !sFreeAuth; if (!sFreeAuth) return;
@@ -7112,7 +7132,8 @@ function onTeacherMsg(d) {
   if (d.t === 'free') { setFree(d); return; }
   if (d.t === 'freeze') { setFrozen(true); return; }
   if (d.t === 'unfreeze') { setFrozen(false); return; }
-  if (d.t === 'welcome' || d.t === 'end') { sFrozen = false; sQueue = []; $('#sFreezeOver').hidden = true; showCall(false); }
+  if (d.t === 'pq') { sPqShow(d); return; }
+  if (d.t === 'welcome' || d.t === 'end') { sPqShow(null); sFrozen = false; sQueue = []; $('#sFreezeOver').hidden = true; showCall(false); }
   if (sFrozen && d.t !== 'askAck') { sQueue.push(d); return; }
   if (d.t === 'welcome') {
     if (sLastCode !== sCode) { sLastCode = sCode; [myAnswers, reveals, sEdit, sDraft, sTimer, sTimeUp, ckState, sCelebrated, sMark, sSwap, sCards, sFlip, lisN].forEach(o => { for (const k in o) delete o[k]; }); hLoad(); try { Object.assign(lisN, JSON.parse(session.get('agora.lis.' + sCode)) || {}); } catch (e) {} sTeams = null; $('#sTeam').hidden = true; }
